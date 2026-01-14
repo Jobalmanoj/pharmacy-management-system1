@@ -194,6 +194,36 @@ static Future<bool> deleteProduct(int productId) async {
   );
   return res.statusCode == 200;
 }
+static Future<List> searchBills(String q) async {
+  final res = await http.get(
+    Uri.parse('$baseUrl/bills/search?q=$q'),
+  );
+
+  if (res.statusCode == 200) {
+    return jsonDecode(res.body);
+  }
+  return [];
+}
+static Future<List> getSuppliers() async {
+  final res = await http.get(Uri.parse('$baseUrl/suppliers'));
+  return jsonDecode(res.body);
+}
+
+static Future<List> getPendingPurchases(int supplierId) async {
+  final res = await http.get(
+    Uri.parse('$baseUrl/purchases/pending/$supplierId'),
+  );
+  return jsonDecode(res.body);
+}
+
+static Future<bool> savePaymentVoucher(Map data) async {
+  final res = await http.post(
+    Uri.parse('$baseUrl/payment-voucher'),
+    headers: {'Content-Type': 'application/json'},
+    body: jsonEncode(data),
+  );
+  return jsonDecode(res.body)['success'] == true;
+}
 
 
 

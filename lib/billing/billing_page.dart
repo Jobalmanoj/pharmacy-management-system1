@@ -11,8 +11,22 @@ class _BillingPageState extends State<BillingPage> {
   final TextEditingController qtyController = TextEditingController(text: '1');
   final TextEditingController priceController = TextEditingController();
 
+  final TextEditingController discountController = TextEditingController(
+    text: '0',
+  );
+  final TextEditingController salesTaxController = TextEditingController(
+    text: '0',
+  );
+  // ================= CUSTOMER =================
+  String customerName = '';
+  String mobile = '';
+  int? age;
+  String? gender;
+  String doctorName = '';
+
   List<Map<String, dynamic>> products = [];
   List<Map<String, dynamic>> batches = [];
+  List<Map<String, dynamic>> cartItems = [];
 
   int? selectedProductId;
   String? selectedBatchNo;
@@ -24,7 +38,8 @@ class _BillingPageState extends State<BillingPage> {
   double price = 0.0;
   double gst = 0.0;
 
-  List<Map<String, dynamic>> cartItems = [];
+  double discountPercent = 0.0;
+  double salesTaxPercent = 0.0;
 
   // ================= SEARCH PRODUCT =================
   Future<void> searchProduct(String q) async {
@@ -42,7 +57,6 @@ class _BillingPageState extends State<BillingPage> {
     final result = await ApiService.searchProducts(q.trim());
     products = List<Map<String, dynamic>>.from(result);
 
-    // reset selection on every search
     selectedProduct = null;
     selectedBatch = null;
     selectedProductId = null;
@@ -55,27 +69,40 @@ class _BillingPageState extends State<BillingPage> {
   // ================= LOAD BATCHES =================
   Future<void> loadBatches(int productId) async {
     final result = await ApiService.getBatches(productId);
-
     batches = List<Map<String, dynamic>>.from(result);
     selectedBatch = null;
     selectedBatchNo = null;
-
     setState(() {});
   }
 
-  // ================= VALIDATIONS =================
+  // ================= VALIDATION =================
   bool isExpired(String expiryDate) {
     final exp = DateTime.parse(expiryDate);
     return exp.isBefore(DateTime.now());
   }
 
+  // ================= CALCULATIONS =================
+
   // ================= CART CALCULATIONS =================
+
+  // 1️⃣ Sub Total (before discount)
   double get subTotal =>
       cartItems.fold(0, (s, i) => s + (i['price'] * i['quantity']));
 
-  double get totalGst => cartItems.fold(0, (s, i) => s + i['gst_amount']);
+  // 2️⃣ Discount amount
+  double get discountAmount => subTotal * discountPercent / 100;
 
-  double get grandTotal => subTotal + totalGst;
+  // 3️⃣ Amount after discount
+  double get taxableAmount => subTotal - discountAmount;
+
+  // 4️⃣ GST amount (on discounted amount)
+  double get totalGst => taxableAmount * gst / 100;
+
+  // 5️⃣ Sales tax amount (on discounted amount)
+  double get salesTaxAmount => taxableAmount * salesTaxPercent / 100;
+
+  // 6️⃣ Final grand total
+  double get grandTotal => taxableAmount + totalGst + salesTaxAmount;
 
   // ================= ADD TO CART =================
   void addToCart() {
@@ -110,7 +137,6 @@ class _BillingPageState extends State<BillingPage> {
       'total': base + gstAmount,
     });
 
-    // reset
     selectedBatch = null;
     selectedBatchNo = null;
     quantity = 1;
@@ -147,7 +173,18 @@ class _BillingPageState extends State<BillingPage> {
       return;
     }
 
-    final success = await ApiService.saveBill({'items': cartItems});
+    final success = await ApiService.saveBill({
+      'customer': {
+        'customer_name': customerName,
+        'mobile': mobile,
+        'age': age,
+        'gender': gender,
+        'doctor_name': doctorName,
+      },
+      'items': cartItems,
+      'discount_percent': discountPercent,
+      'sales_tax_percent': salesTaxPercent,
+    });
 
     if (success) {
       _toast('Bill generated successfully');
@@ -166,7 +203,66 @@ class _BillingPageState extends State<BillingPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // SEARCH
+            Text(
+              'Customer Details',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+
+            TextField(
+              decoration: InputDecoration(
+                labelText: 'Customer Name',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) => customerName = v.trim(),
+            ),
+            SizedBox(height: 8),
+            TextField(
+              decoration: InputDecoration(
+                labelText: 'Mobile Number',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.phone,
+              onChanged: (v) => mobile = v.trim(),
+            ),
+            SizedBox(height: 8),
+
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    decoration: InputDecoration(
+                      labelText: 'Age',
+                      border: OutlineInputBorder(),
+                    ),
+                    keyboardType: TextInputType.number,
+                    onChanged: (v) => age = int.tryParse(v),
+                  ),
+                ),
+                SizedBox(width: 10),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    decoration: InputDecoration(
+                      labelText: 'Gender',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: ['Male', 'Female', 'Other']
+                        .map((g) => DropdownMenuItem(value: g, child: Text(g)))
+                        .toList(),
+                    onChanged: (v) => gender = v,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 8),
+            TextField(
+              decoration: InputDecoration(
+                labelText: 'Doctor Name',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (v) => doctorName = v.trim(),
+            ),
+            SizedBox(height: 16),
             TextField(
               controller: searchController,
               decoration: InputDecoration(
@@ -177,7 +273,6 @@ class _BillingPageState extends State<BillingPage> {
             ),
             const SizedBox(height: 12),
 
-            // PRODUCT
             DropdownButtonFormField<int>(
               value: selectedProductId,
               decoration: InputDecoration(
@@ -207,7 +302,6 @@ class _BillingPageState extends State<BillingPage> {
 
             const SizedBox(height: 12),
 
-            // BATCH
             DropdownButtonFormField<String>(
               value: selectedBatchNo,
               decoration: InputDecoration(
@@ -220,17 +314,12 @@ class _BillingPageState extends State<BillingPage> {
                 return DropdownMenuItem<String>(
                   value: b['batch_no'],
                   child: Text(
-                    '${b['batch_no']}'
-                    ' | Rack ${selectedProduct?['rack_number'] ?? '-'}'
-                    ' | Qty ${b['quantity']}'
-                    ' | MRP ₹${b['mrp']}'
-                    ' | Exp ${b['expiry_date']}',
+                    '${b['batch_no']} | Qty ${b['quantity']} | MRP ₹${b['mrp']} | Exp ${b['expiry_date']}',
                   ),
                 );
               }).toList(),
               onChanged: (batchNo) {
                 if (batchNo == null) return;
-
                 final batch = batches.firstWhere(
                   (b) => b['batch_no'] == batchNo,
                 );
@@ -250,7 +339,6 @@ class _BillingPageState extends State<BillingPage> {
 
             const SizedBox(height: 12),
 
-            // QTY
             TextField(
               controller: qtyController,
               decoration: InputDecoration(
@@ -263,7 +351,6 @@ class _BillingPageState extends State<BillingPage> {
 
             const SizedBox(height: 12),
 
-            // PRICE
             TextField(
               controller: priceController,
               decoration: InputDecoration(
@@ -278,59 +365,51 @@ class _BillingPageState extends State<BillingPage> {
             Text('GST: $gst%', style: TextStyle(fontWeight: FontWeight.bold)),
 
             const SizedBox(height: 12),
+            TextField(
+              controller: discountController,
+              decoration: InputDecoration(
+                labelText: 'Discount (%)',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.number,
+              onChanged: (v) {
+                discountPercent = double.tryParse(v) ?? 0;
+                setState(() {});
+              },
+            ),
+
+            const SizedBox(height: 12),
+            TextField(
+              controller: salesTaxController,
+              decoration: InputDecoration(
+                labelText: 'Sales Tax (%)',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: TextInputType.number,
+              onChanged: (v) {
+                salesTaxPercent = double.tryParse(v) ?? 0;
+                setState(() {});
+              },
+            ),
+
+            const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: addToCart,
               icon: Icon(Icons.add_shopping_cart),
               label: Text('Add to Cart'),
             ),
 
-            // CART
             if (cartItems.isNotEmpty) ...[
               const SizedBox(height: 20),
-              ListView.builder(
-                shrinkWrap: true,
-                physics: NeverScrollableScrollPhysics(),
-                itemCount: cartItems.length,
-                itemBuilder: (_, i) {
-                  final item = cartItems[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text(item['product_name']),
-                      subtitle: Text(
-                        'Batch ${item['batch_no']} | Qty ${item['quantity']} | ₹${item['price']}',
-                      ),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: Icon(Icons.remove),
-                            onPressed: () =>
-                                updateQuantity(i, item['quantity'] - 1),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.add),
-                            onPressed: () =>
-                                updateQuantity(i, item['quantity'] + 1),
-                          ),
-                          IconButton(
-                            icon: Icon(Icons.delete, color: Colors.red),
-                            onPressed: () => removeFromCart(i),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 10),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
                     children: [
                       _summaryRow('Sub Total', subTotal),
+                      _summaryRow('Discount', discountAmount),
                       _summaryRow('GST', totalGst),
+                      _summaryRow('Sales Tax', salesTaxAmount),
                       Divider(),
                       _summaryRow('Grand Total', grandTotal, bold: true),
                     ],
@@ -353,27 +432,23 @@ class _BillingPageState extends State<BillingPage> {
     );
   }
 
-  // ================= HELPERS =================
   Widget _summaryRow(String label, double value, {bool bold = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-            ),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),
-          Text(
-            '₹${value.toStringAsFixed(2)}',
-            style: TextStyle(
-              fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-            ),
+        ),
+        Text(
+          '₹${value.toStringAsFixed(2)}',
+          style: TextStyle(
+            fontWeight: bold ? FontWeight.bold : FontWeight.normal,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

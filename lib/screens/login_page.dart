@@ -11,36 +11,48 @@ class _LoginPageState extends State<LoginPage> {
   final TextEditingController usernameController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
-  String selectedRole = 'Admin';
+  bool loading = false;
 
   Future<void> login() async {
-  print('LOGIN BUTTON CLICKED');
+    if (usernameController.text.isEmpty || passwordController.text.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Enter username and password')));
+      return;
+    }
 
-  bool success = await ApiService.login(
-    usernameController.text,
-    passwordController.text,
-    selectedRole,
-  );
+    setState(() => loading = true);
 
-  print('LOGIN RESULT: $success');
-
-  if (success) {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => DashboardPage(),
-      ),
+    final res = await ApiService.login(
+      usernameController.text,
+      passwordController.text,
     );
-  } else {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Invalid Login')),
-    );
+
+    setState(() => loading = false);
+
+    if (res['success'] == true) {
+      final user = res['user']; // contains role
+
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => DashboardPage(
+            user: user, // 🔥 pass user data
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['message'] ?? 'Invalid Login')),
+      );
+    }
   }
-}
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Color(0xFFE8F5E9),
+
       body: Center(
         child: Card(
           elevation: 6,
@@ -53,10 +65,7 @@ class _LoginPageState extends State<LoginPage> {
                 children: [
                   Text(
                     'Pharmacy Login',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                   ),
                   SizedBox(height: 20),
 
@@ -77,36 +86,13 @@ class _LoginPageState extends State<LoginPage> {
                       border: OutlineInputBorder(),
                     ),
                   ),
-                  SizedBox(height: 10),
-
-                  DropdownButtonFormField<String>(
-                    value: selectedRole,
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'Admin',
-                        child: Text('Admin'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'Employee',
-                        child: Text('Employee'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      setState(() {
-                        selectedRole = value!;
-                      });
-                    },
-                    decoration: InputDecoration(
-                      labelText: 'Role',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-
                   SizedBox(height: 20),
 
                   ElevatedButton(
-                    onPressed: login,
-                    child: Text('Login'),
+                    onPressed: loading ? null : login,
+                    child: loading
+                        ? CircularProgressIndicator(color: Colors.white)
+                        : Text('Login'),
                   ),
                 ],
               ),

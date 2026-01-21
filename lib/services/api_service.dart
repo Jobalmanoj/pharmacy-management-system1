@@ -6,21 +6,22 @@ class ApiService {
 
 
   // LOGIN
-  static Future<bool> login(
-      String username, String password, String role) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl/login'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'username': username,
-        'password': password,
-        'role': role,
-      }),
-    );
+  static Future<Map<String, dynamic>> login(
+  String username,
+  String password,
+) async {
+  final response = await http.post(
+    Uri.parse('$baseUrl/login'),
+    headers: {'Content-Type': 'application/json'},
+    body: jsonEncode({
+      'username': username,
+      'password': password,
+    }),
+  );
 
-    final data = jsonDecode(response.body);
-    return data['success'] == true;
-  }
+  return jsonDecode(response.body);
+}
+
 
   // ADD CATEGORY
   static Future<bool> addCategory(
@@ -224,6 +225,35 @@ static Future<bool> savePaymentVoucher(Map data) async {
   );
   return jsonDecode(res.body)['success'] == true;
 }
+static Future<List> getAllPendingPurchases() async {
+  final res = await http.get(Uri.parse('$baseUrl/purchases/pending'));
+  return jsonDecode(res.body);
+}
+static Future<List> getUsers() async {
+  final res = await http.get(Uri.parse('$baseUrl/users'));
+  return jsonDecode(res.body);
+}
+
+static Future<bool> addEmployee(Map body) async {
+  final res = await http.post(
+    Uri.parse('$baseUrl/users'),
+    headers: {'Content-Type': 'application/json'},
+    body: jsonEncode(body),
+  );
+  final data = jsonDecode(res.body);
+  return data['success'] == true;
+}
+
+static Future<bool> updateUserStatus(int id, String status) async {
+  final res = await http.put(
+    Uri.parse('$baseUrl/users/$id/status'),
+    headers: {'Content-Type': 'application/json'},
+    body: jsonEncode({'status': status}),
+  );
+  final data = jsonDecode(res.body);
+  return data['success'] == true;
+}
+
 
 
 

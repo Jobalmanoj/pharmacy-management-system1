@@ -40,7 +40,7 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
     setState(() {});
   }
 
-  // ✅ CALCULATE TOTAL AMOUNT
+  // CALCULATE TOTAL
   double calculateTotalAmount() {
     double total = 0;
     for (var i in items) {
@@ -56,46 +56,42 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
     if (supplierController.text.isEmpty ||
         invoiceController.text.isEmpty ||
         items.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Fill all details')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Fill all details')));
       return;
     }
 
-    // ITEM VALIDATION
     for (var i in items) {
       if (i['product_id'] == null ||
           i['batch_no'].toString().isEmpty ||
           i['expiry_date'].toString().isEmpty ||
           i['quantity'] <= 0 ||
           i['purchase_price'] <= 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Please fill all item fields')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Please fill all item fields')));
         return;
       }
     }
 
-    // ✅ TOTALS
     final totalAmount = calculateTotalAmount();
 
     bool success = await ApiService.savePurchase({
       'supplier_name': supplierController.text,
       'invoice_no': invoiceController.text,
       'invoice_date': DateTime.now().toString().substring(0, 10),
-
-      // ✅ NEW FIELDS
       'total_amount': totalAmount,
       'paid_amount': 0,
       'balance_amount': totalAmount,
       'payment_status': 'UNPAID',
-
       'items': items,
     });
 
     if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Purchase saved successfully')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Purchase saved successfully')));
 
       supplierController.clear();
       invoiceController.clear();
@@ -108,6 +104,13 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
   Widget buildItemCard(int index) {
     final item = items[index];
 
+    InputDecoration boxDecoration(String label) => InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+    );
+
     return Card(
       margin: EdgeInsets.symmetric(vertical: 8),
       child: Padding(
@@ -117,8 +120,10 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Item ${index + 1}',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(
+                  'Item ${index + 1}',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
                 IconButton(
                   icon: Icon(Icons.delete, color: Colors.red),
                   onPressed: () {
@@ -131,10 +136,7 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
 
             DropdownButtonFormField<int>(
               value: item['product_id'],
-              decoration: InputDecoration(
-                labelText: 'Select Product',
-                border: OutlineInputBorder(),
-              ),
+              decoration: boxDecoration('Select Product'),
               items: products.map<DropdownMenuItem<int>>((p) {
                 return DropdownMenuItem(
                   value: p['product_id'],
@@ -146,31 +148,30 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
 
             SizedBox(height: 8),
             TextField(
-              decoration: InputDecoration(labelText: 'Batch No'),
+              decoration: boxDecoration('Batch No'),
               onChanged: (v) => item['batch_no'] = v,
             ),
             SizedBox(height: 8),
             TextField(
-              decoration:
-                  InputDecoration(labelText: 'Expiry Date (YYYY-MM-DD)'),
+              decoration: boxDecoration('Expiry Date (YYYY-MM-DD)'),
               onChanged: (v) => item['expiry_date'] = v,
             ),
             SizedBox(height: 8),
             TextField(
-              decoration: InputDecoration(labelText: 'MRP'),
+              decoration: boxDecoration('MRP'),
               keyboardType: TextInputType.number,
               onChanged: (v) => item['mrp'] = double.tryParse(v) ?? 0,
             ),
             SizedBox(height: 8),
             TextField(
-              decoration: InputDecoration(labelText: 'Purchase Price'),
+              decoration: boxDecoration('Purchase Price'),
               keyboardType: TextInputType.number,
               onChanged: (v) =>
                   item['purchase_price'] = double.tryParse(v) ?? 0,
             ),
             SizedBox(height: 8),
             TextField(
-              decoration: InputDecoration(labelText: 'Quantity'),
+              decoration: boxDecoration('Quantity'),
               keyboardType: TextInputType.number,
               onChanged: (v) => item['quantity'] = int.tryParse(v) ?? 0,
             ),
@@ -180,34 +181,69 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
     );
   }
 
-  // UI
   @override
   Widget build(BuildContext context) {
+    InputDecoration boxDecoration(String label) => InputDecoration(
+      labelText: label,
+      filled: true,
+      fillColor: Colors.white,
+      border: OutlineInputBorder(borderRadius: BorderRadius.zero),
+    );
+
     return Scaffold(
+      backgroundColor: Color(0xFFE8F5E9), // light green
       appBar: AppBar(title: Text('Purchase Entry')),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            TextField(
-              controller: supplierController,
-              decoration: InputDecoration(
-                labelText: 'Supplier Name',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            SizedBox(height: 10),
+            Row(
+              children: [
+                // -------- SUPPLIER NAME (LEFT) --------
+                Expanded(
+                  child: TextField(
+                    controller: supplierController,
+                    decoration: InputDecoration(
+                      labelText: 'Supplier Name',
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.zero,
+                      ),
+                      isDense: true, // 🔹 reduce height
+                    ),
+                  ),
+                ),
 
-            TextField(
-              controller: invoiceController,
-              decoration: InputDecoration(
-                labelText: 'Invoice No',
-                border: OutlineInputBorder(),
-              ),
+                SizedBox(width: 12),
+
+                // -------- INVOICE NO (RIGHT) --------
+                Expanded(
+                  child: TextField(
+                    controller: invoiceController,
+                    decoration: InputDecoration(
+                      labelText: 'Invoice No',
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.zero,
+                      ),
+                      isDense: true, // 🔹 reduce height
+                    ),
+                  ),
+                ),
+              ],
             ),
             SizedBox(height: 16),
 
-            ElevatedButton(onPressed: addItem, child: Text('Add Item')),
+            ElevatedButton(
+              onPressed: addItem,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Color(0xFFB3E5FC),
+                shape: StadiumBorder(),
+              ),
+              child: Text('Add Item'),
+            ),
             SizedBox(height: 10),
 
             Expanded(
@@ -217,20 +253,40 @@ class _PurchaseEntryPageState extends State<PurchaseEntryPage> {
               ),
             ),
 
-            ElevatedButton(
-              onPressed: savePurchase,
-              child: Text('Save Purchase'),
-            ),
+            Row(
+              children: [
+                // -------- SAVE PURCHASE (LEFT) --------
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: savePurchase,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFFB3E5FC), // light blue
+                      shape: StadiumBorder(),
+                    ),
+                    child: Text('Save Purchase'),
+                  ),
+                ),
 
-            ElevatedButton.icon(
-              icon: Icon(Icons.receipt_long),
-              label: Text('Payment Voucher'),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => PaymentVoucherPage()),
-                );
-              },
+                SizedBox(width: 12),
+
+                // -------- PAYMENT VOUCHER (RIGHT) --------
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Color(0xFFB3E5FC),
+                      shape: StadiumBorder(),
+                    ),
+                    icon: Icon(Icons.receipt_long),
+                    label: Text('Payment Voucher'),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => PaymentVoucherPage()),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
           ],
         ),

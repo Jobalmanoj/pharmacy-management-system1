@@ -13,8 +13,9 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
   int? selectedSupplierId;
   String paymentMode = 'Cash';
 
-  final TextEditingController narrationController =
-      TextEditingController(text: 'Purchase payment');
+  final TextEditingController narrationController = TextEditingController(
+    text: 'Purchase payment',
+  );
 
   Map<int, double> payAmounts = {};
 
@@ -24,6 +25,7 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
   void initState() {
     super.initState();
     loadSuppliers();
+    loadAllPendingPurchases(); // 🔥 ADD THIS
   }
 
   // ================= LOAD SUPPLIERS =================
@@ -42,17 +44,20 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
   }
 
   // ================= TOTAL PAID =================
-  double get totalPaid =>
-      payAmounts.values.fold(0, (sum, v) => sum + v);
+  double get totalPaid => payAmounts.values.fold(0, (sum, v) => sum + v);
+  // ================= TOTAL PENDING =================
+  double get totalPendingAmount {
+    return purchases.fold(
+      0,
+      (sum, p) => sum + (double.tryParse(p['balance_amount'].toString()) ?? 0),
+    );
+  }
 
   // ================= SAVE VOUCHER =================
   void saveVoucher() async {
     final items = payAmounts.entries
         .where((e) => e.value > 0)
-        .map((e) => {
-              'purchase_id': e.key,
-              'pay_amount': e.value,
-            })
+        .map((e) => {'purchase_id': e.key, 'paid_amount': e.value})
         .toList();
 
     if (selectedSupplierId == null || items.isEmpty) {
@@ -64,6 +69,7 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
       'supplier_id': selectedSupplierId,
       'payment_mode': paymentMode,
       'narration': narrationController.text,
+      'total_amount': totalPaid, // ✅ ADD THIS
       'items': items,
     });
 
@@ -71,6 +77,14 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
       _toast('Payment voucher saved');
       Navigator.pop(context);
     }
+  }
+
+  Future<void> loadAllPendingPurchases() async {
+    loading = true;
+    setState(() {});
+    purchases = await ApiService.getAllPendingPurchases();
+    loading = false;
+    setState(() {});
   }
 
   // ================= UI =================
@@ -84,7 +98,7 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // -------- SUPPLIER --------
-            DropdownButtonFormField<int>( 
+            DropdownButtonFormField<int>(
               decoration: InputDecoration(
                 labelText: 'Supplier',
                 border: OutlineInputBorder(),
@@ -112,14 +126,11 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
                 labelText: 'Payment Mode',
                 border: OutlineInputBorder(),
               ),
-              items: ['Cash', 'Bank', 'UPI']
-                  .map(
-                    (m) => DropdownMenuItem(
-                      value: m,
-                      child: Text(m),
-                    ),
-                  )
-                  .toList(),
+              items: [
+                'Cash',
+                'Bank',
+                'UPI',
+              ].map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
               onChanged: (v) => paymentMode = v!,
             ),
 
@@ -147,8 +158,7 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
                 children: [
                   Text(
                     'Pending Purchase Invoices',
-                    style: TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 10),
 
@@ -163,8 +173,10 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
                         ),
                         subtitle: Text(
                           'Date: ${p['invoice_date']}\n'
-                          'Balance: ₹${p['balance_amount']}',
+                          'Balance: ₹${p['balance_amount']}\n'
+                          'Status: ${p['payment_status'] ?? 'UNPAID'}',
                         ),
+
                         trailing: SizedBox(
                           width: 110,
                           child: TextField(
@@ -175,11 +187,19 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
                             ),
                             onChanged: (v) {
                               final amt = double.tryParse(v) ?? 0;
-                              if (amt <= p['balance_amount']) {
+
+                              final balance =
+                                  double.tryParse(
+                                    p['balance_amount'].toString(),
+                                  ) ??
+                                  0;
+
+                              if (amt <= balance) {
                                 payAmounts[p['purchase_id']] = amt;
                               } else {
                                 _toast('Amount exceeds balance');
                               }
+
                               setState(() {});
                             },
                           ),
@@ -188,6 +208,34 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
                     );
                   }).toList(),
                 ],
+              ),
+            // -------- TOTAL PENDING --------
+            if (purchases.isNotEmpty)
+              Card(
+                elevation: 2,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Total Pending Amount',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        '₹${totalPendingAmount.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
 
             const SizedBox(height: 20),
@@ -204,14 +252,17 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
                       Text(
                         'Total Paid',
                         style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.bold),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       Text(
                         '₹${totalPaid.toStringAsFixed(2)}',
                         style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.green),
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.green,
+                        ),
                       ),
                     ],
                   ),
@@ -226,10 +277,7 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.all(14),
               ),
-              child: Text(
-                'Save Voucher',
-                style: TextStyle(fontSize: 16),
-              ),
+              child: Text('Save Voucher', style: TextStyle(fontSize: 16)),
             ),
           ],
         ),
@@ -238,7 +286,6 @@ class _PaymentVoucherPageState extends State<PaymentVoucherPage> {
   }
 
   void _toast(String msg) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 }
